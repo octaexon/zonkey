@@ -182,6 +182,20 @@ The dataclass decides how coarse the ports are. `Pilot` passes a whole
 A part's `step` can be called in a unit test with no vehicle, no channels and
 no hardware.
 
+**Nothing new.** A part with outputs may return `None` (annotate the return as
+`Out | None`), meaning it has nothing new this tick. A field set to `None` means
+nothing new for that one port. Either way the channel keeps its previous value
+*and timestamp*, so staleness (§7) works for sources that stop producing.
+
+**No value yet.** When an input's channel has never been written (for example
+before the camera's first frame), the part gets the parameter's default if it
+has one, `Stale(None, inf)` if the annotation accepts `Stale`, and otherwise
+the part is skipped for that tick. Skips are counted in the timing report.
+
+**Constructors stay cheap.** A part's `__init__` must not touch hardware or
+start threads, because `zonkey check` builds parts without running them.
+Resources are acquired in `start()`.
+
 ### 4.2 Threaded sources
 
 Parts that wait on hardware (camera, gamepad) must never block the loop. They
@@ -237,6 +251,12 @@ the part and the YAML line, if:
 4. a channel is produced but never consumed. This is only a warning, since
    the recorder may consume it.
 
+It also rejects duplicate part names, unknown port names in `inputs`/`outputs`,
+and `max_age_ms` on a port whose annotation doesn't accept `Stale`. Every
+problem is reported at once. The wiring is checked only after every part has
+been built, since checking a partial car would report errors caused by the
+missing part.
+
 `zonkey check car.yml` runs these checks and prints the wiring as a table.
 
 ### 5.4 Values from the previous tick
@@ -287,9 +307,13 @@ Safety lives in the core because it can't be left to individual parts.
    `safe_state()` on every actuator, then `stop()` on every part in reverse
    order. Errors in `stop()` are logged, not raised, so one failure can't
    prevent the rest of the shutdown.
-3. **Watchdog.** A separate thread checks that ticks keep completing. If none
-   completes within `watchdog_ms` (default 250 ms), it calls `safe_state()`
-   directly. This covers a part that hangs.
+3. **Watchdog.** A separate thread checks, in real time, how long the current
+   tick has been running (time spent sleeping between ticks doesn't count). If
+   a tick runs longer than `watchdog_ms` (default 250 ms; `null` turns it off),
+   it calls `safe_state()` directly, from its own thread. It then stays
+   tripped: when the slow tick returns, the run ends with `WatchdogTripped`.
+   This covers a part that hangs. Because `safe_state()` can run while a part
+   is in `step()`, drivers must be safe to call from two threads.
 4. **Stale inputs.** A part entry can set `max_age_ms` per input port. If the value is older,
    it arrives as `Stale` and the part decides what to do. The arbiter treats a
    stale gamepad as a lost controller and outputs neutral.
@@ -355,6 +379,10 @@ hardware:
 
 `zonkey drive car.yml --fake-hardware` swaps every driver for its fake.
 
+Like parts, drivers do nothing in their constructors. The vehicle calls each
+driver's `start()` (if it has one) before starting any part, and its `stop()`
+after stopping every part.
+
 ---
 
 ## 10. Configuration
@@ -418,12 +446,16 @@ parts:
 
 ### 10.3 Validation
 
-- `type` is resolved through a registry. Built-in parts use short names
-  (`parts.Camera`). Third-party parts use `package.module:Class`, or register
-  themselves through Python entry points (`zonkey.parts`).
-- `args` are checked against the part's `__init__` signature with pydantic
-  (`validate_call`), so `chanel: 1` or `channel: "one"` is an error at load
-  time, reported with the YAML line.
+- `type` is resolved through a registry. Built-in types use short names
+  (`parts.Camera`, `hw.PCA9685`), registered as Python entry points in the
+  `zonkey.types` group; other packages can register theirs the same way.
+  Anything else is written `package.module:Class`. Modules are looked up on
+  the Python path and in the car file's own folder, so a car can keep its own
+  parts in a file next to it.
+- `args` are checked against the constructor's signature and type hints with
+  pydantic, so `chanel: 1` or `channel: "one"` is an error at load time,
+  reported with the YAML line (or the calibration file's line, if the value
+  came from there).
 - Arguments that name a hardware driver (`source: cam`) are resolved to the
   driver instance, and the driver's type is checked against the annotation
   (for example `source: CameraSource`).
@@ -534,7 +566,8 @@ every push.
 pyproject.toml           # uv; optional extras: pi, train, dev
 src/zonkey/
   core/      part.py channels.py graph.py vehicle.py clock.py safety.py types.py
-  config/    loader.py registry.py overlay.py
+             profiler.py errors.py
+  config/    loader.py registry.py yamlio.py
   hw/        interfaces.py pca9685.py picamera2.py evdev.py webcam.py fakes.py
   parts/     camera.py gamepad.py arbiter.py actuators.py
   data/      recorder.py replay.py session.py
