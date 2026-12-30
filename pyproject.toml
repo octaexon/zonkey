@@ -52,5 +52,6 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "-ra --strict-markers"
 markers = ["hardware: needs real hardware on the Pi (deselected by default)"]
