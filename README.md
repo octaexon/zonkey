@@ -24,6 +24,10 @@ uv run ruff check && uv run ruff format --check
 uv run pyright
 ```
 
+With Nix, `nix develop` (or [direnv](https://direnv.net/) with `direnv allow`,
+once) gives you uv, Python 3.13 and the dev tools without installing them, and
+syncs `.venv` on entry. Commands then work without `uv run`.
+
 Everything except the real hardware drivers runs on a laptop, using fake hardware:
 
 ```sh
