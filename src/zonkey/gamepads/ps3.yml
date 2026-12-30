@@ -1,0 +1,34 @@
+# Sony DualShock 3 (PS3) controller, through the Linux hid-sony driver.
+# Check it with `zonkey gamepad`: each control you move should print its name.
+#
+# Axes are normalised to [-1, 1] from the device's own range. `invert` flips
+# an axis so that pushing a stick up or forward gives +1.
+
+name: "PLAYSTATION(R)3"   # matched against the device name ("Sony PLAYSTATION(R)3 Controller")
+
+axes:
+  left_x:  { code: ABS_X }
+  left_y:  { code: ABS_Y, invert: true }
+  right_x: { code: ABS_RX }
+  right_y: { code: ABS_RY, invert: true }
+  l2_axis: { code: ABS_Z }
+  r2_axis: { code: ABS_RZ }
+
+buttons:
+  cross: BTN_SOUTH
+  circle: BTN_EAST
+  triangle: BTN_NORTH
+  square: BTN_WEST
+  l1: BTN_TL
+  r1: BTN_TR
+  l2: BTN_TL2
+  r2: BTN_TR2
+  select: BTN_SELECT
+  start: BTN_START
+  ps: BTN_MODE
+  l3: BTN_THUMBL
+  r3: BTN_THUMBR
+  dpad_up: BTN_DPAD_UP
+  dpad_down: BTN_DPAD_DOWN
+  dpad_left: BTN_DPAD_LEFT
+  dpad_right: BTN_DPAD_RIGHT

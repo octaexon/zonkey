@@ -1,0 +1,43 @@
+# An RC car with a Raspberry Pi camera, a PS3 controller, and a PCA9685 board
+# driving the steering servo (channel 1) and the ESC (channel 0).
+#
+#   zonkey check cars/example.yml
+#   zonkey drive cars/example.yml --fake-hardware   # anywhere, without the hardware
+#   zonkey calibrate cars/example.yml               # on the car: writes example.calibration.yml
+#   zonkey drive cars/example.yml                   # on the car
+#
+# Controls (PS3): left stick steers, right stick drives. Cross is the emergency
+# stop; Start clears it (with the throttle stick centred). Triangle cycles the
+# mode: user → pilot_steer → pilot. Until the car has a pilot (M4), the pilot
+# modes just stop the car.
+
+loop: { rate_hz: 20, watchdog_ms: 250 }
+
+hardware:
+  pwm: { type: hw.PCA9685, args: { address: 0x40, frequency_hz: 60 } }
+  cam: { type: hw.PiCamera2, args: { resolution: [160, 120], framerate: 20 } }
+  pad: { type: hw.Evdev, args: { mapping: ps3 } }
+
+parts:
+  - name: camera
+    type: parts.Camera
+    args: { source: cam }
+    outputs: { frame: camera_frame }   # read by the recorder, from M3
+
+  - name: gamepad
+    type: parts.Gamepad
+    args: { source: pad }
+    outputs: { command: user_command }  # and mode, estop
+
+  - name: arbiter
+    type: parts.Arbiter
+    inputs: { user: user_command, pilot: null }   # no pilot until M4
+    max_age_ms: { user: 300 }                     # lost controller → stop
+
+  - name: steering
+    type: parts.SteeringServo
+    args: { pwm: pwm, channel: 1 }
+
+  - name: throttle
+    type: parts.ThrottleESC
+    args: { pwm: pwm, channel: 0 }

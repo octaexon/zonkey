@@ -26,6 +26,20 @@ pi = [
 [project.scripts]
 zonkey = "zonkey.cli:main"
 
+# Short names for car files (docs/design.md §10.3). Other packages can add theirs.
+[project.entry-points."zonkey.types"]
+"hw.PCA9685" = "zonkey.hw.pca9685:PCA9685"
+"hw.PiCamera2" = "zonkey.hw.pi_camera:PiCamera2"
+"hw.Evdev" = "zonkey.hw.evdev_gamepad:Evdev"
+"hw.FakePWM" = "zonkey.hw.fakes:FakePWM"
+"hw.FakeCamera" = "zonkey.hw.fakes:FakeCamera"
+"hw.FakeGamepad" = "zonkey.hw.fakes:FakeGamepad"
+"parts.Camera" = "zonkey.parts.camera:Camera"
+"parts.Gamepad" = "zonkey.parts.gamepad:Gamepad"
+"parts.Arbiter" = "zonkey.parts.arbiter:Arbiter"
+"parts.SteeringServo" = "zonkey.parts.actuators:SteeringServo"
+"parts.ThrottleESC" = "zonkey.parts.actuators:ThrottleESC"
+
 [dependency-groups]
 dev = [
     "pyright>=1.1.390",

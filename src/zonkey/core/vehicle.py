@@ -65,7 +65,7 @@ class Vehicle:
         self.watchdog_s = watchdog_s
         self._stop = threading.Event()
         self._prev_channels = sorted(
-            {b.channel for wp in self.parts for b in wp.inputs.values() if b.prev}
+            {b.channel for wp in self.parts for b in wp.inputs.values() if b.prev and b.channel}
         )
         self._running = False
 
@@ -224,8 +224,13 @@ class Vehicle:
         kwargs: dict[str, Any] = {}
         for port, binding in wp.inputs.items():
             p = wp.spec.inputs[port]
-            sample = prev.get(binding.channel) if binding.prev else channels.read(binding.channel)
-            if sample is None:  # nothing written yet
+            if binding.channel is None:
+                sample = None  # unconnected
+            elif binding.prev:
+                sample = prev.get(binding.channel)
+            else:
+                sample = channels.read(binding.channel)
+            if sample is None:  # unconnected, or nothing written yet
                 if p.has_default:
                     kwargs[port] = p.default
                 elif accepts_stale(p.type):

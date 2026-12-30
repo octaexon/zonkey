@@ -20,3 +20,18 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pyright
       - run: uv run pytest -m "not hardware"
+
+  pi-extra:
+    # The Pi drivers import their libraries lazily, so the main job never loads
+    # them. This checks the 'pi' extra installs on Linux and has what we use.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked --extra pi
+      - run: >
+          uv run python -c "import evdev, adafruit_pca9685;
+          assert callable(evdev.list_devices) and hasattr(evdev, 'InputDevice');
+          assert hasattr(adafruit_pca9685, 'PCA9685'); print('pi extra ok')"
