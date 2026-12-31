@@ -111,7 +111,7 @@ Power off first (`sudo poweroff`, then unplug).
 ## 6. Check the hardware
 
 ```sh
-i2cdetect -y 1                  # 40 should appear (70 often does too)
+/usr/sbin/i2cdetect -y 1        # 40 should appear (70 often does too)
 rpicam-hello --list-cameras     # the camera should be listed
 groups                          # should include i2c, video, input and bluetooth
 ```
