@@ -59,7 +59,8 @@ uv run zonkey calibrate cars/example.yml # find the servo and ESC pulses (wheels
 uv run zonkey drive cars/example.yml     # drive; Cross is the emergency stop, Start clears it
 ```
 
-See [docs/design.md](docs/design.md) §15 for the full setup notes.
+[docs/pi-setup.md](docs/pi-setup.md) covers the whole setup, from a blank SD card
+to wiring, pairing the controller and testing the car.
 
 ## History
 
