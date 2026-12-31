@@ -72,6 +72,7 @@ first: an underpowered Pi 3 fails in ways that look like software bugs.
 sudo raspi-config nonint do_i2c 0       # turn on I2C for the PCA9685
 sudo apt install -y git i2c-tools python3-picamera2 python3-dev build-essential bluez \
     --no-install-recommends
+sudo usermod -aG bluetooth pi           # takes effect at the next login
 curl -LsSf https://astral.sh/uv/install.sh | sh
 exec $SHELL                             # so the shell finds uv
 
