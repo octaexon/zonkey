@@ -35,7 +35,7 @@ Accept the default location. A passphrase is optional; macOS can remember it.
    Bookworm, apt's camera libraries are built for numpy 1.x and may not load).
 3. **Storage:** the SD card. It will be erased, so check it's the right disk.
 4. When Imager offers to customise the settings, set:
-   - **Hostname:** `mule` (the rest of this guide assumes it)
+   - **Hostname:** `zonkey` (the rest of this guide assumes it)
    - **Username:** `pi`, and a new password
    - **Wi-Fi:** network name, password and country
    - **Locale:** time zone and keyboard layout
@@ -49,10 +49,10 @@ Accept the default location. A passphrase is optional; macOS can remember it.
 **(Mac)**
 
 ```sh
-ssh pi@mule.local
+ssh pi@zonkey.local
 ```
 
-If `mule.local` isn't found, wait a minute, or use the Pi's IP address from
+If `zonkey.local` isn't found, wait a minute, or use the Pi's IP address from
 your router's device list.
 
 On the Pi:
@@ -211,7 +211,7 @@ neutral and a second reverse signal. That's the ESC, not zonkey.
 To keep the calibration in git, copy it back **(Mac)**:
 
 ```sh
-scp pi@mule.local:zonkey/cars/example.calibration.yml cars/
+scp pi@zonkey.local:zonkey/cars/example.calibration.yml cars/
 ```
 
 ### Stage 5: driving, wheels off the ground
