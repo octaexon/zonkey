@@ -45,7 +45,9 @@ def test_arbiter_pilot_modes_stop_without_a_pilot() -> None:
     a = Arbiter()
     assert a.step(U, Stale(P, 1.0), "pilot", False) == NEUTRAL
     assert a.step(U, Stale(P, 1.0), "pilot_steer", False) == NEUTRAL
-    assert a.step(U, mode="pilot") == NEUTRAL  # unconnected pilot: neutral default
+    # unconnected pilot (pilot: null): both pilot modes stop, not just full pilot
+    assert a.step(U, mode="pilot") == NEUTRAL
+    assert a.step(U, mode="pilot_steer") == NEUTRAL
     assert a.step(Command(2, -3)) == Command(1, -1)  # clamped
 
 

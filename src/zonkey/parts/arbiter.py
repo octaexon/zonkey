@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import math
+
 from zonkey.core.part import Part
 from zonkey.core.types import Command, Mode, Stale
 
 NEUTRAL = Command(0.0, 0.0)
+
+# The pilot input's default, so an unconnected pilot (``pilot: null``) counts as
+# one that has never sent a command, and the pilot modes stop the car.
+NO_PILOT: Stale[Command] = Stale(None, math.inf)
 
 
 def _clamp(x: float, limit: float = 1.0) -> float:
@@ -36,7 +42,7 @@ class Arbiter(Part):
     def step(
         self,
         user: Command | Stale[Command],
-        pilot: Command | Stale[Command] = NEUTRAL,
+        pilot: Command | Stale[Command] = NO_PILOT,
         mode: Mode = "user",
         estop: bool = False,
     ) -> Command:
