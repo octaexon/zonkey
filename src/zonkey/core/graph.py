@@ -14,9 +14,9 @@ PREV = "prev:"
 
 @dataclass(frozen=True)
 class Binding:
-    """Where an input port reads from."""
+    """Where an input port reads from. ``channel`` None means unconnected: the port's default."""
 
-    channel: str
+    channel: str | None
     prev: bool = False  # read the value as it was at the end of the previous tick
     max_age_s: float | None = None  # older values arrive as Stale
 
@@ -39,12 +39,15 @@ def wire(
     name: str,
     part: Part,
     *,
-    inputs: Mapping[str, str] | None = None,
+    inputs: Mapping[str, str | None] | None = None,
     outputs: Mapping[str, str] | None = None,
     max_age_ms: Mapping[str, float] | None = None,
     where: str = "",
 ) -> WiredPart:
     """Connect a part's ports to channels. Unlisted ports use a channel with the port's name.
+
+    An input mapped to None is unconnected: it always gets the parameter's default
+    (or ``Stale(None, inf)`` if it accepts Stale), so the part must provide one.
 
     Raises WiringError for unknown ports and invalid bindings. Use ``check`` on
     the whole car to validate how parts connect to each other.
@@ -67,6 +70,15 @@ def wire(
     in_bindings: dict[str, Binding] = {}
     for port, p in spec.inputs.items():
         target = inputs.get(port, port)
+        if target is None:
+            if not p.has_default and not accepts_stale(p.type):
+                problems.append(
+                    f"{label}: input '{port}' is unconnected, so it needs a default value"
+                )
+            if port in max_age_ms:
+                problems.append(f"{label}: input '{port}' is unconnected; max_age_ms has no effect")
+            in_bindings[port] = Binding(None)
+            continue
         prev = target.startswith(PREV)
         channel = target.removeprefix(PREV)
         if not channel:
@@ -127,6 +139,8 @@ def check(parts: Sequence[WiredPart]) -> list[str]:
     for i, wp in enumerate(parts):
         for port, binding in wp.inputs.items():
             channel = binding.channel
+            if channel is None:
+                continue  # unconnected: checked in wire()
             read.add(channel)
             p = wp.spec.inputs[port]
             ws = writers.get(channel)
@@ -171,7 +185,9 @@ def wiring_table(parts: Sequence[WiredPart]) -> str:
     rows = [("#", "part", "type", "inputs", "outputs")]
     for i, wp in enumerate(parts, 1):
         ins = [
-            f"{port} ← {'prev:' if b.prev else ''}{b.channel}"
+            f"{port} ← (unconnected)"
+            if b.channel is None
+            else f"{port} ← {'prev:' if b.prev else ''}{b.channel}"
             + (f" (max {b.max_age_s * 1000:g} ms)" if b.max_age_s is not None else "")
             for port, b in wp.inputs.items()
         ]

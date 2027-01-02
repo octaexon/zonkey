@@ -1,0 +1,15 @@
+# Calibration for this car, written by `zonkey calibrate`.
+# Each entry overrides the args of the part (or hardware) with that name.
+#
+# These starting values come from muleAI's config.Emily.yml, converted from
+# PCA9685 counts at 60 Hz to microseconds (1 count = 4.069 µs). The steering
+# centre is the midpoint of left and right. Run `zonkey calibrate` to check them.
+steering:
+  left_us: 1709
+  center_us: 1455
+  right_us: 1200
+throttle:
+  reverse_us: 1424
+  neutral_us: 1506
+  forward_us: 1628
+  max_forward: 0.48

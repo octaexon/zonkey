@@ -239,6 +239,10 @@ A port that isn't listed uses a channel with the same name as the port.
   outputs: { command: pilot_command }
 ```
 
+An input mapped to `null` is **unconnected**: it always gets the parameter's
+default (or `Stale(None, inf)`), so the part must have one. This lets a car
+leave out an optional source, such as the arbiter's `pilot` before a car has one.
+
 ### 5.3 Checks at load time
 
 The loader builds the wiring graph and rejects the car, with a message naming
@@ -346,27 +350,49 @@ The mode table is easy to read in one place and to test.
 
 ```python
 class PWMOutput(Protocol):
-    def set_pulse_us(self, channel: int, us: int) -> None: ...
+    def set_pulse_us(self, channel: int, us: int) -> None: ...   # any thread
 
 class CameraSource(Protocol):
-    def start(self) -> None: ...
     def read(self) -> Frame: ...          # blocking; called from the part's thread
-    def stop(self) -> None: ...
 
 class GamepadSource(Protocol):
-    def events(self) -> Iterator[GamepadEvent]: ...   # blocking iterator
+    def read(self, timeout: float) -> list[GamepadEvent]: ...
+    # raises GamepadDisconnected; calling again later reconnects
 ```
 
-| Interface | Real driver | Fake |
+A timeout-based `read` (rather than a blocking iterator) lets the gamepad
+thread notice it should stop, and lets the controller disconnect and reconnect
+at any time. The interfaces are `runtime_checkable`, so the loader checks a
+driver's type when it's passed to a part.
+
+| Interface | Real driver (`zonkey.hw.…`) | Fake (`hw.Fake…`) |
 |---|---|---|
-| `PWMOutput` | `adafruit-circuitpython-pca9685` | records pulses for assertions |
-| `CameraSource` | `picamera2`; `opencv` webcam | still images, or frames replayed from a session |
-| `GamepadSource` | `evdev` (replaces `_jsio.so` and `jsiomodule.c`) | a scripted list of events |
+| `PWMOutput` | `pca9685.PCA9685` (`adafruit-circuitpython-pca9685`) | records pulses and their history |
+| `CameraSource` | `pi_camera.PiCamera2` (`picamera2`) | a moving test pattern; frames replayed from a session from M3 |
+| `GamepadSource` | `evdev_gamepad.Evdev` (replaces `_jsio.so` and `jsiomodule.c`) | events pushed by a test |
+
+Each real driver names its fake in a `fake` class attribute, and each fake has
+`from_args(**driver_args)`. With `--fake-hardware` the loader builds the real
+driver first, so its own argument checks still run, then replaces it with the
+fake.
 
 Calibration (pulse widths for full left/right, forward/reverse, neutral) lives
-in the actuator parts, not the drivers. The PS3 controller's button mapping is
-data: a YAML mapping per controller model, so supporting a new gamepad doesn't
-need code.
+in the actuator parts, not the drivers. `SteeringServo` and `ThrottleESC` map
+[-1, 1] linearly on each side of the centre or neutral pulse, and
+`ThrottleESC` scales the throttle by `max_forward`/`max_reverse` (default 0.3)
+first.
+
+The PS3 controller's mapping is data: `src/zonkey/gamepads/ps3.yml` maps Linux
+event codes to control names (`left_x`, `cross`, …), and supporting a new
+gamepad needs only a new file. The codes are kept in `zonkey.hw.evcodes`, so
+mappings can be checked on any machine. `zonkey gamepad` prints events by name,
+to check pairing and the mapping on the Pi.
+
+The `Gamepad` part drives with two axes (default: left stick steers, right
+stick throttles). One button cycles the mode (user → pilot_steer → pilot), one
+latches the emergency stop, and one clears it, but only while the throttle
+stick is centred. While the controller is disconnected the part outputs nothing.
+Its channels then go stale, and the arbiter stops the car.
 
 Drivers are declared once in the car file and passed to parts by name:
 
@@ -374,7 +400,7 @@ Drivers are declared once in the car file and passed to parts by name:
 hardware:
   pwm:    { type: hw.PCA9685, args: { address: 0x40, frequency_hz: 60 } }
   cam:    { type: hw.PiCamera2, args: { resolution: [160, 120] } }
-  pad:    { type: hw.Evdev, args: { device: /dev/input/js0, mapping: ps3 } }
+  pad:    { type: hw.Evdev, args: { mapping: ps3 } }   # or device: /dev/input/event3
 ```
 
 `zonkey drive car.yml --fake-hardware` swaps every driver for its fake.
@@ -533,7 +559,8 @@ output:
 |---|---|
 | `zonkey check CAR` | Validate config and wiring; print the wiring table |
 | `zonkey drive CAR [--fake-hardware] [--max-ticks N]` | Run the car |
-| `zonkey calibrate CAR` | Interactive PWM calibration; writes the calibration overlay |
+| `zonkey calibrate CAR [--part NAME] [--fake-hardware]` | Interactive PWM calibration for servos and ESCs; writes the calibration overlay |
+| `zonkey gamepad [--mapping ps3] [--device PATH]` | Print gamepad events by control name (Linux) |
 | `zonkey data ls / compact / show SESSION` | Manage recorded sessions |
 | `zonkey replay CAR SESSION` | Run a car with its sources replaced by a session |
 | `zonkey train SESSIONS... -o MODEL_DIR` | Train and export (needs the `train` extra) |
@@ -566,16 +593,17 @@ every push.
 pyproject.toml           # uv; optional extras: pi, train, dev
 src/zonkey/
   core/      part.py channels.py graph.py vehicle.py clock.py safety.py types.py
-             profiler.py errors.py
+             profiler.py errors.py threads.py
   config/    loader.py registry.py yamlio.py
-  hw/        interfaces.py pca9685.py picamera2.py evdev.py webcam.py fakes.py
+  hw/        interfaces.py pca9685.py pi_camera.py evdev_gamepad.py evcodes.py fakes.py
   parts/     camera.py gamepad.py arbiter.py actuators.py
+  gamepads/  ps3.yml
+  calibrate.py
   data/      recorder.py replay.py session.py
   ai/        litert_pilot.py model_spec.py
   train/     dataset.py models.py export.py
   cli.py
-cars/        example.yml  fake.yml
-gamepads/    ps3.yml
+cars/        example.yml  example.calibration.yml
 tests/
 docs/
 ```
@@ -583,12 +611,14 @@ docs/
 - **Target board:** Raspberry Pi 3 Model B (BCM2837, 4 × Cortex-A53 at
   1.2 GHz, 1 GB RAM, built-in Wi-Fi and Bluetooth 4.1). It runs the vehicle
   loop only. Development, tests, compaction and training run on the laptop.
-- **Pi OS:** 64-bit Raspberry Pi OS Lite (Bookworm or Trixie). 64-bit is needed
-  for the LiteRT wheels, and Lite leaves the 1 GB of RAM for the loop.
+- **Pi OS:** 64-bit Raspberry Pi OS Lite, preferably Trixie. 64-bit is needed
+  for the LiteRT wheels, and Lite leaves the 1 GB of RAM for the loop. Trixie
+  ships numpy 2.x, matching the numpy zonkey installs. On Bookworm, apt's
+  camera libraries are built against numpy 1.x and may not load next to it.
 - **Python:** 3.11 or later. Bookworm ships 3.11, Trixie 3.13.
 - **Pi environment:** `picamera2` is installed with `apt` on Raspberry Pi OS,
-  so the Pi's virtual environment needs `--system-site-packages`. Document this
-  in the README.
+  so the Pi's virtual environment must use the system Python and see its
+  packages: `uv venv --python /usr/bin/python3 --system-site-packages`.
 - **Power:** check `vcgencmd get_throttled` (should be `0x0`) after a drive.
   Low voltage from a weak battery supply slows the CPU and can corrupt the SD card.
 - **Tooling:** ruff (lint and format), pyright (basic, then strict for

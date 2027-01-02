@@ -46,7 +46,7 @@ class PartEntry(_Strict):
     name: str = Field(min_length=1)
     type: str
     args: dict[str, Any] = Field(default_factory=dict)
-    inputs: dict[str, str] = Field(default_factory=dict)
+    inputs: dict[str, str | None] = Field(default_factory=dict)  # null: unconnected
     outputs: dict[str, str] = Field(default_factory=dict)
     max_age_ms: dict[str, float] = Field(default_factory=dict)
 
@@ -68,6 +68,7 @@ class Car:
     hardware: dict[str, object]
     parts: list[WiredPart]
     warnings: list[str] = field(default_factory=list)
+    fake_hardware: bool = False
 
     def vehicle(self, clock: Clock | None = None) -> Vehicle:
         watchdog_s = None if self.loop.watchdog_ms is None else self.loop.watchdog_ms / 1000
@@ -85,10 +86,14 @@ def calibration_path_for(car: Path) -> Path:
     return car.with_name(f"{car.stem}.calibration.yml")
 
 
-def load_car(path: Path | str, calibration: Calibration = "auto") -> Car:
+def load_car(
+    path: Path | str, calibration: Calibration = "auto", fake_hardware: bool = False
+) -> Car:
     """Load and check a car. Raises ConfigError listing every problem.
 
     ``calibration``: "auto" uses the default overlay if it exists; None uses none.
+    ``fake_hardware``: replace every hardware driver with its fake (after checking
+    the driver's own arguments), so the car runs without its hardware.
     """
     path = Path(path)
     problems: list[str] = []
@@ -145,6 +150,7 @@ def load_car(path: Path | str, calibration: Calibration = "auto") -> Car:
             set(),
             problems,
             search,
+            fake=fake_hardware,
         )
         if hw is None:
             failed_hardware.add(name)
@@ -188,7 +194,7 @@ def load_car(path: Path | str, calibration: Calibration = "auto") -> Car:
         warnings = check(parts)
     except WiringError as e:
         raise ConfigError(e.problems) from None
-    return Car(path, cal_path, car.loop, hardware, parts, warnings)
+    return Car(path, cal_path, car.loop, hardware, parts, warnings, fake_hardware)
 
 
 # -- helpers -----------------------------------------------------------------
@@ -264,8 +270,13 @@ def _build(
     search: list[Path],
     *,
     must_be_part: bool = False,
+    fake: bool = False,
 ) -> Any | None:
-    """Resolve a type, check its arguments, and construct it. None if anything failed."""
+    """Resolve a type, check its arguments, and construct it. None if anything failed.
+
+    With ``fake``, a hardware driver is built (to run its own checks) and then
+    replaced by its fake, named by the driver's ``fake`` class attribute.
+    """
     try:
         cls = resolve(type_name_, search)
     except LookupError as e:
@@ -287,7 +298,14 @@ def _build(
     if kwargs is None:
         return None
     try:
-        return cls(**kwargs)
+        built = cls(**kwargs)
+        if fake and not getattr(cls, "is_fake", False):
+            fake_cls = getattr(cls, "fake", None)
+            if fake_cls is None:
+                problems.append(f"{where}: {what}: {cls.__qualname__} has no fake to replace it")
+                return None
+            return fake_cls.from_args(**kwargs)
+        return built
     except Exception as e:
         problems.append(
             f"{where}: {what}: {getattr(cls, '__qualname__', type_name_)}(...) failed: {e}"

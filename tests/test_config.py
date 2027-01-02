@@ -183,3 +183,32 @@ def test_parts_can_live_next_to_the_car_file(tmp_path: Path) -> None:
 def test_part_and_hardware_names_must_differ(tmp_path: Path) -> None:
     text = GOOD.replace("  - name: steer\n", "  - name: pwm\n")
     assert "same name as a hardware entry" in problems(write(tmp_path, text))[0]
+
+
+def test_fake_hardware_replaces_drivers_after_checking_their_args(tmp_path: Path) -> None:
+    text = """\
+hardware:
+  pwm: { type: hw.PCA9685, args: { address: 0x41 } }
+parts:
+  - { name: steer, type: "fakes:Constant", args: { value: 0.2 } }
+  - { name: servo, type: parts.SteeringServo, args: { pwm: pwm, channel: 1 } }
+"""
+    from zonkey.hw.fakes import FakePWM as RealFakePWM
+    from zonkey.hw.pca9685 import PCA9685
+
+    path = write(tmp_path, text)
+    assert isinstance(load_car(path).hardware["pwm"], PCA9685)
+    car = load_car(path, fake_hardware=True)
+    assert isinstance(car.hardware["pwm"], RealFakePWM)
+    assert car.fake_hardware
+
+    bad = write(tmp_path, text.replace("0x41", "0x20"), "bad.yml")
+    assert "isn't a PCA9685 address" in problems(bad, fake_hardware=True)[0]
+
+
+def test_driver_without_a_fake(tmp_path: Path) -> None:
+    text = GOOD.replace('"fakes:FakePWM", args: { address: 0x41 }', '"fakes:NoFakePWM"')
+    assert (
+        "NoFakePWM has no fake to replace it"
+        in problems(write(tmp_path, text), fake_hardware=True)[0]
+    )

@@ -121,3 +121,15 @@ def test_wiring_table() -> None:
     assert "count  Counter" in table
     assert "value ← n (max 250 ms)" in table
     assert "n → n" in table
+
+
+def test_unconnected_inputs_need_a_default() -> None:
+    wp = wire("sum", RunningSum(), inputs={"x": "n", "last": None})
+    assert wp.inputs["last"] == Binding(None)
+    assert check([wire("count", Counter()), wp]) == [
+        "part 'sum': output 'y' writes channel 'y', which no part reads"
+    ]
+    assert "(unconnected)" in wiring_table([wp])
+
+    with pytest.raises(WiringError, match="input 'x' is unconnected, so it needs a default"):
+        wire("double", Doubler(), inputs={"x": None})

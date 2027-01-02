@@ -141,3 +141,16 @@ def test_rejects_a_bad_rate() -> None:
     vehicle = Vehicle([wire("count", Counter())], clock=FakeClock())
     with pytest.raises(ValueError):
         vehicle.run(rate_hz=0)
+
+
+def test_unconnected_inputs_get_their_default() -> None:
+    rec = Recorder()
+    Vehicle(
+        [
+            wire("count", Counter()),
+            wire("sum", RunningSum(), inputs={"x": "n", "last": None}),  # last is always 0
+            wire("rec", rec, inputs={"value": "y"}),
+        ],
+        clock=FakeClock(),
+    ).run(max_ticks=3)
+    assert rec.seen == [1, 2, 3]

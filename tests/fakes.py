@@ -198,3 +198,7 @@ class Constant(Part):
 @dataclass(frozen=True)
 class Steer:
     steering: float
+
+
+class NoFakePWM(FakePWM):
+    """A 'real' driver with no fake, for --fake-hardware errors."""
